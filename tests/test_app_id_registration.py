@@ -290,3 +290,35 @@ def test_register_resends_once_within_the_window(monkeypatch):
     dev.app_id_confirm_poll = 0.01
     assert dev._register_and_confirm(0.2) is False
     assert cloud.registrations() >= 2  # first attempt plus one resend
+
+
+def test_keep_registration_alive_leaves_another_apps_registration_alone():
+    # Sending the keep-alive with the app's id would extend its registration
+    # forever, so ours could never take over once the app is closed.
+    cloud = FakeCloud(app_id=FOREIGN)
+    dev = _device(cloud)
+    dev.keep_registration_alive()
+    assert cloud.sent == []
+
+
+def test_keep_registration_alive_checks_at_most_once_a_minute():
+    cloud = FakeCloud(app_id=FOREIGN)
+    dev = _device(cloud)
+    reads = []
+    original = cloud.get_property
+    cloud.get_property = lambda name: reads.append(name) or original(name)
+    dev.keep_registration_alive()
+    dev.keep_registration_alive()
+    assert reads.count("app_id") == 1
+
+
+def test_keep_registration_alive_takes_over_once_the_app_let_go():
+    import time
+
+    cloud = FakeCloud(app_id=FOREIGN)
+    dev = _device(cloud)
+    dev.keep_registration_alive()
+    cloud.props["app_id"] = {"value": "0", "data_updated_at": "a9"}  # lapsed
+    dev._keepalive_checked_at = time.time() - dev.app_id_refresh_min_seconds
+    dev.keep_registration_alive()
+    assert cloud.registrations() == 1

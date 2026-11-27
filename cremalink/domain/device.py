@@ -295,6 +295,8 @@ class Device:
     #: (a command sent with an app's id kept that registration alive).
     app_id_refresh_min_seconds: float = 60.0
     _app_id_last_refresh_frame: float = field(default=0.0, init=False, repr=False)
+    # Unix time the keep-alive last looked at a registration it does not hold.
+    _keepalive_checked_at: float = field(default=0.0, init=False, repr=False)
     # Serialises registration and session announces: Home Assistant runs
     # several executor jobs at once on setup, and each one used to register.
     _app_id_lock: threading.RLock = field(
@@ -430,10 +432,22 @@ class Device:
         A no-op while the registration is still fresh, and a plain monitor read
         (``get_monitor``) does NOT keep it warm — only a gated frame does.
         """
-        if time.time() - self._app_id_refreshed_at < self.registration_keepalive_seconds:
+        now = time.time()
+        if now - self._app_id_refreshed_at < self.registration_keepalive_seconds:
             return
         command = self.command_map.get("refresh", {}).get("command")
         if not command:
+            return
+        # Without a registration of ours, look at most once a minute instead
+        # of registering on every poll.
+        if now - self._keepalive_checked_at < self.app_id_refresh_min_seconds:
+            return
+        self._keepalive_checked_at = now
+        if self._held_by_other_app():
+            # Like the app: never keep another app's registration alive. A
+            # frame with its id would extend it, so ours could never take
+            # over (seen live 27.11.: the app's id stayed until a restart).
+            logger.debug("another app holds the machine; keep-alive skipped")
             return
         try:
             self._send_gated(bytes.fromhex(command))
@@ -623,6 +637,13 @@ class Device:
             return MonitorFrame.from_b64(snapshot.raw_b64)
         except (ValueError, TypeError):
             return None
+
+    def _held_by_other_app(self) -> bool:
+        """True while the cloud shows another app's id (not ours, not 0)."""
+        value, _ = self._app_id_property()
+        if value is None:
+            return False
+        return str(value) not in ("0", str(hex_to_signed_decimal(APP_ID_HEX)))
 
     def _ensure_app_id(self) -> str | None:
         with self._app_id_lock:
