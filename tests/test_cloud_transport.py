@@ -96,3 +96,53 @@ def test_monitor_received_at_uses_data_updated_at(monkeypatch):
         assert received.timestamp() == expected.timestamp()
     else:
         assert received == expected.timestamp()
+
+
+class _ConnectionCloud(_FakeCloud):
+    """The device record reports the given connection states in turn."""
+
+    def __init__(self, states):
+        super().__init__()
+        self.states = list(states)
+
+    def get(self, url, headers, timeout, **_kw):
+        if url.endswith("/DSN.json"):
+            self.calls.append((url, {"headers": headers, "timeout": timeout}))
+            state = self.states.pop(0) if len(self.states) > 1 else self.states[0]
+            return _Resp(
+                200,
+                {
+                    "device": {
+                        "key": 1,
+                        "connection_status": state,
+                        "connected_at": "2026-01-02T03:04:05Z",
+                    }
+                },
+            )
+        return super().get(url, headers, timeout, **_kw)
+
+
+def test_connection_state_is_read_again(monkeypatch):
+    cloud = _ConnectionCloud(["Online", "Offline", "Online"])
+    t = _transport(monkeypatch, cloud)
+    assert t.is_online is True
+    assert t.refresh_connection() is False
+    assert t.is_online is False
+    assert t.refresh_connection() is True
+    assert t.connected_at == "2026-01-02T03:04:05Z"
+
+
+def test_device_reports_cloud_connection(monkeypatch):
+    from cremalink.domain.device import Device
+
+    cloud = _ConnectionCloud(["Online", "Offline"])
+    device = Device(transport=_transport(monkeypatch, cloud))
+    assert device.cloud_online() is False
+
+
+def test_device_without_cloud_cannot_tell():
+    from types import SimpleNamespace
+
+    from cremalink.domain.device import Device
+
+    assert Device(transport=SimpleNamespace()).cloud_online() is None

@@ -91,6 +91,7 @@ class CloudTransport(DeviceTransport):
         self.is_lan_enabled = device.get("lan_enabled", False)
         self.type = device.get("type")
         self.is_online = device.get("connection_status", False) == "Online"
+        self.connected_at = device.get("connected_at")
         self.ip = device.get("lan_ip")
         # Firmware of the Wi-Fi module and when the cloud last updated it.
         self.sw_version = device.get("sw_version")
@@ -198,6 +199,18 @@ class CloudTransport(DeviceTransport):
         """Not available over the cloud API — the `data_response` mailbox
         is LAN-only."""
         raise NotImplementedError("pop_response is LAN-only")
+
+    def refresh_connection(self) -> bool:
+        """Read the Wi-Fi module's cloud connection state again (one GET).
+
+        The cloud marks the module ``Offline`` when it loses its connection
+        (e.g. a Wi-Fi outage); the machine itself is not contacted. The app
+        shows the machine as offline on the same state. Returns ``is_online``.
+        """
+        device = self._get(".json").get("device", {})
+        self.is_online = device.get("connection_status") == "Online"
+        self.connected_at = device.get("connected_at")
+        return self.is_online
 
     def get_monitor(self) -> Any:
         """

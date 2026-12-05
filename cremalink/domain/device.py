@@ -475,6 +475,17 @@ class Device:
         actual_name = self.resolve_property(name, default=name)
         return self.transport.get_property(actual_name)
 
+    def cloud_online(self) -> bool | None:
+        """Whether the cloud sees the machine's Wi-Fi module connected, read now.
+
+        ``None`` where the transport cannot tell (LAN). While it is ``False``
+        commands cannot reach the machine and its status in the cloud is old.
+        """
+        refresh = getattr(self.transport, "refresh_connection", None)
+        if refresh is None:
+            return None
+        return bool(refresh())
+
     def firmware_info(self) -> dict[str, str]:
         """Firmware versions the cloud knows, without asking the machine.
 
