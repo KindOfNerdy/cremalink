@@ -4,6 +4,7 @@
 
 Changes since 2.0.0.dev8:
 
+- **Cloud connection state on demand:** `Device.cloud_online()` reads the Wi-Fi module's connection state from the cloud again (`CloudTransport.refresh_connection()`, one GET, the machine is not contacted); `None` where the transport cannot tell (LAN).
 - **Save and brew without the wait:** `save_profile_recipe(..., confirm=False)` and `save_custom_recipe(..., confirm=False)` return right after sending, so the brew can follow at once; `confirm_profile_recipe()` / `confirm_custom_recipe()` check the save afterwards (with an optional `timeout`: while a drink runs the machine shows the save later).
 - **`save_custom_recipe` no longer brews** (`brew=` removed): it always saves like the app (SAVE + name); brew afterwards with `brew()`. The combined prepare-and-save operation is not used by the app over Wi-Fi.
 - **Sturdier app-id registration over the cloud:** the confirm window is 25 s instead of 10 s, a registration that gets no echo is re-sent once halfway through, and `Device.keep_registration_alive()` sends a light gated frame before the registration lapses (a plain monitor read does not keep it alive), so commands no longer hit a cold registration after a restart or idle time.
