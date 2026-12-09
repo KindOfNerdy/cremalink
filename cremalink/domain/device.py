@@ -174,6 +174,10 @@ class Device:
     machine_profile: ecam_profiles_mod.MachineProfile | None = None
     n_profiles: int = 1
     capabilities: dict[str, Any] = field(default_factory=dict)
+    #: How many levels of a writable setting the model offers (map key
+    #: ``setting_levels``, e.g. ``{"temperature": 3}``); unlisted settings
+    #: offer their ``default_levels`` (or every option).
+    setting_levels: dict[str, int] = field(default_factory=dict)
     statistics_source: str = "native"
     statistics_datapoints: list[str] = field(default_factory=list)
     settings_datapoints: list[str] = field(default_factory=list)
@@ -185,6 +189,9 @@ class Device:
     #: documented bit applies as documented.
     monitor_bits: dict[str, Any] = field(default_factory=dict)
     model_ref: dict[str, Any] = field(default_factory=dict)
+    #: Display name from the device map (``model_name`` key) — e.g.
+    #: "PrimaDonna Soul". ``None`` for maps that do not name the model.
+    model_name: str | None = None
     # Recipe index -> beverage id, in machine order (verified Soul table).
     recipe_beverage_order: list[int] = field(default_factory=list)
     # Tunables for the data_response mailbox polling loop.
@@ -382,12 +389,17 @@ class Device:
             machine_profile=machine_profile,
             n_profiles=int(map_data.get("n_profiles") or 1),
             capabilities=map_data.get("capabilities") or {},
+            setting_levels={
+                key: int(count)
+                for key, count in (map_data.get("setting_levels") or {}).items()
+            },
             statistics_source=map_data.get("statistics_source") or "native",
             statistics_datapoints=list(map_data.get("statistics_datapoints") or []),
             settings_datapoints=list(map_data.get("settings_datapoints") or []),
             catalog_datapoints=list(map_data.get("catalog_datapoints") or []),
             monitor_bits=dict(map_data.get("monitor_bits") or {}),
             model_ref=map_data.get("model_ref") or {},
+            model_name=map_data.get("model_name"),
             recipe_beverage_order=list(map_data.get("recipe_beverage_order") or []),
             **kwargs,
         )
@@ -487,24 +499,32 @@ class Device:
         return bool(refresh())
 
     def firmware_info(self) -> dict[str, str]:
-        """Firmware versions the cloud knows, without asking the machine.
+        """Firmware versions — machine datapoint plus cloud module data.
 
         ``machine``: the machine's own firmware (``software_version``
         datapoint, e.g. ``Striker_cb_demo 1.1.0 Oct 18 2022``);
         ``wifi_module`` and ``wifi_module_updated_at``: the Wi-Fi module's
         firmware and when the cloud last updated it (cloud transport only).
         Keys whose value is unknown are left out.
+
+        On LAN the datapoint lands in the server's property store only
+        after the machine republishes it, so a miss triggers one
+        ``request_property`` round-trip — verified: the Soul answers a
+        ``software_version`` GET with the same string the cloud mirrors
+        (protocol.md §14.7, captures/lan_software_version.json). Cloud
+        transports cannot request properties and read the store only.
         """
         info: dict[str, str] = {}
+        firmware_name = self.property_map.get("software_version", "software_version")
         try:
-            value = self._entry_value(
-                self.transport.get_property(
-                    self.property_map.get("software_version", "software_version")
-                )
-            )
+            value = self._entry_value(self.transport.get_property(firmware_name))
         except (OSError, ValueError, RuntimeError, NotImplementedError) as err:
             logger.debug("software_version not readable: %s", err)
             value = None
+        if value is None:
+            value = self._collect_named_properties([firmware_name], settle=3.0).get(
+                firmware_name
+            )
         if isinstance(value, str) and value.strip():
             info["machine"] = " ".join(value.split())
         for key, attr in (
@@ -2093,6 +2113,21 @@ class Device:
             return False
         return status in _STANDBY_STATUS_NAMES
 
+    def setting_options(self, key: str) -> dict[int, str]:
+        """The options of a writable setting this model offers (index -> label).
+
+        The map's ``setting_levels`` caps how many levels count, like the app,
+        which offers as many coffee temperatures as the machine reports in
+        param 194 (three on the Eletta Explore, four on the Soul).
+        """
+        setting = ecam_settings.SETTING_OPTION_MAPS.get(key)
+        if setting is None:
+            raise ValueError(f"unknown setting {key!r}")
+        levels = self.setting_levels.get(key, setting.default_levels)
+        if levels is None:
+            return dict(setting.options)
+        return {i: label for i, label in setting.options.items() if i < levels}
+
     def set_setting(self, key: str, option_index: int) -> bool:
         """Write a writable setting (session-gated ``0x90`` + ack/read-back).
 
@@ -2118,10 +2153,11 @@ class Device:
         setting = ecam_settings.SETTING_OPTION_MAPS.get(key)
         if setting is None:
             raise ValueError(f"unknown setting {key!r}")
-        if option_index not in setting.options:
+        options = self.setting_options(key)
+        if option_index not in options:
             raise ValueError(
                 f"option {option_index} out of range for {key!r} "
-                f"(allowed: {sorted(setting.options)})"
+                f"(allowed: {sorted(options)})"
             )
         return self._write_setting_confirmed(
             key,

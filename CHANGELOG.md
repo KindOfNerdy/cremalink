@@ -2,7 +2,43 @@
 
 ## Unreleased
 
-Changes since 2.0.0.dev8:
+Changes since 2.0.0.dev10:
+
+- **`CLOUD_COUNTER_USED_UP`:** names the maintenance percentages that
+  count used upward (`descale_percentage`, `filter_percentage`: 0 after
+  the maintenance, 100 when due), so integrations don't have to know
+  that themselves. The grounds container stays a fill level.
+- **`firmware_info()` works on LAN:** the machine firmware
+  (`software_version` datapoint) is not in the server's property store
+  until the machine republishes it, so a miss now triggers one
+  `request_property` round-trip instead of returning `{}` — the Soul
+  answers with the same string the cloud mirrors (`Millcore_demo 2.0.0
+  Jun 18 2020 15:41:06`, protocol.md §14.7,
+  `captures/lan_software_version.json`). Cloud transports keep reading
+  the store only (`request_property` is LAN-only).
+- **`Device.model_name`:** the device map's `model_name` key (e.g.
+  "PrimaDonna Soul", "Eletta Explore") is now exposed on the device —
+  the HA integration puts it on the device registry's `model` field.
+- **Eletta statistics counters match the machine's screen:** `total_milk_drinks`
+  (hot milk: `d702` milk drinks + milk only) and the new
+  `total_iced_milk_drinks` (`d733`) match its "total with hot / cold milk"
+  lines; `total_beverages` also counts the iced coffees (`d701` + `d733`,
+  new `+` candidate syntax that adds datapoints); `total_other_beverages`
+  is tea, hot water and pot only (the `d702` JSON also holds the milk drinks).
+- **Favourite drinks per profile:** the `0xAC` blobs (`dNNN_favorite_priority_<p>`)
+  are parsed into `RecipeCatalogue.favorite_lists` and cached with the cloud
+  catalogue seed; `Device.favorite_beverages(profile)` returns the ids in the
+  machine's favourite order (`None` when unknown, `[]` when the profile has
+  none). ECAM452 lists the four datapoints. No extra machine request.
+- **Coffee temperature setting** (`temperature`, param `0x003D`, `d281`):
+  readable/writable like water hardness, levels low/medium/high/max, gated
+  by the map's `globalTemperature` flag. How many levels a machine offers
+  comes from the map's `setting_levels` (ECAM452: 3, ECAM610/612: 4, the
+  app's count from param 194; 3 when a map does not say);
+  `Device.setting_options(key)` returns the valid ones and `set_setting`
+  rejects the others.
+
+Changes since 2.0.0.dev9:
 
 - **Cloud connection state on demand:** `Device.cloud_online()` reads the Wi-Fi module's connection state from the cloud again (`CloudTransport.refresh_connection()`, one GET, the machine is not contacted); `None` where the transport cannot tell (LAN).
 - **Save and brew without the wait:** `save_profile_recipe(..., confirm=False)` and `save_custom_recipe(..., confirm=False)` return right after sending, so the brew can follow at once; `confirm_profile_recipe()` / `confirm_custom_recipe()` check the save afterwards (with an optional `timeout`: while a drink runs the machine shows the save later).
@@ -30,24 +66,10 @@ Changes since 2.0.0.dev8:
   `water_filter_quantity` were divided by 1000, but the raw value counts
   half-millilitres (`/ 2000`, like the LAN statistics). Eletta Explore:
   raw 1782545 is 891 l on the machine's own statistics screen.
-- **Coffee temperature setting** (`temperature`, param `0x003D`, `d281`):
-  readable/writable like water hardness, levels low/medium/high,
-  gated by the map's `globalTemperature` flag.
-- **Eletta statistics counters match the machine's screen:** `total_milk_drinks`
-  (hot milk: `d702` milk drinks + milk only) and the new
-  `total_iced_milk_drinks` (`d733`) match its "total with hot / cold milk"
-  lines; `total_beverages` also counts the iced coffees (`d701` + `d733`,
-  new `+` candidate syntax that adds datapoints); `total_other_beverages`
-  is tea, hot water and pot only (the `d702` JSON also holds the milk drinks).
 - **Write a profile's favourite drinks:** `Device.set_favorite_beverages(ids, profile)` sends
   the app's `0xAD` frame (complete list in favourite order, at most 12, custom
   recipes 230–235) and confirms it through the republished
   `dNNN_favorite_priority_<p>` datapoint; `build_set_favorites` builds the frame.
-- **Favourite drinks per profile:** the `0xAC` blobs (`dNNN_favorite_priority_<p>`)
-  are parsed into `RecipeCatalogue.favorite_lists` and cached with the cloud
-  catalogue seed; `Device.favorite_beverages(profile)` returns the ids in the
-  machine's favourite order (`None` when unknown, `[]` when the profile has
-  none). ECAM452 lists the four datapoints. No extra machine request.
 - **Custom recipe pictures:** `Device.custom_recipe_icons()` returns the picture
   index the machine stores with each custom recipe name (the icon byte of the
   `aa f0` entries, `decode_custom_entries`), by beverage id. The app maps the
@@ -62,6 +84,9 @@ Changes since 2.0.0.dev8:
   frame with the operation SAVE (1) or DELETE (0) in the low bits of its last byte, and the
   `0xAB` frame for the name and picture of a custom recipe. `build_brew`'s `accessory`
   argument is that operation (a normal brew is 2, `OPERATION_PREPARE`).
+
+Changes since 2.0.0.dev8:
+
 - **ECAM452 recipe catalogue from the cloud** (merge of KindOfNerdy's
   #17 — details in its entry below): cloud-seeded recipe index, cold
   brew drinks, custom slots and `Device.custom_recipe_names()`.

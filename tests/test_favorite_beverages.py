@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 
 from cremalink.ecam import catalog as ecam_catalog
-
 from tests.test_ecam452_recipe_catalog import _device, _snapshot
 
 # As an Eletta publishes it: profile 1, eleven drinks, one zero padding byte.
