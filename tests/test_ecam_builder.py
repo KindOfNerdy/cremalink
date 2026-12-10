@@ -229,14 +229,13 @@ def test_ecam452_drinks_brew_machine_recipes():
     # Hot, iced and cold-brew drinks of the machine (beverage ids per app).
     assert {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 22, 23, 24, 27} <= ids
     assert set(range(50, 58)) | set(range(120, 125)) <= ids
-    # Mug variants exist but are created disabled.
+    # The mug variants are marked as such (a catalog fact, not a UI choice).
     mugs = {
         k
         for k, v in starts.items()
         if 80 <= v["beverage_id"] < 120 or 140 <= v["beverage_id"] <= 142
     }
     assert len(mugs) == 18
-    assert all(starts[k].get("enabled_default") is False for k in mugs)
-    assert not any(
-        v.get("enabled_default") is False for k, v in starts.items() if k not in mugs
-    )
+    assert all(starts[k].get("mug_variant") is True for k in mugs)
+    assert not any(v.get("mug_variant") for k, v in starts.items() if k not in mugs)
+    assert not any("enabled_default" in v for v in drinks.values())
