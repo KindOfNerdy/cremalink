@@ -3466,6 +3466,8 @@ class Device:
             tag: value
             for tag, value in params.items()
             if ecam_builder.brew_param_included(tag)
+            # The machine may set the size (27) and accessory (28) itself.
+            and tag not in ecam_params.MANAGEMENT_PARAMS
             and not (cold and tag in ecam_builder.COLD_SAVE_DROP_TAGS)
             and not (not cold and beverage_id == 200 and tag == 2)
         }

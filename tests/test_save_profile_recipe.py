@@ -145,6 +145,14 @@ def test_save_profile_recipe_confirms_the_new_values():
     assert machine.tlv[2] == bytes.fromhex("0100960204")
 
 
+def test_size_set_by_the_machine_does_not_break_the_confirmation():
+    # Saving own amounts can turn the stored size (27) into 4, "My".
+    dev, machine = _device()
+    dev.save_profile_recipe(2, {1: 150, 27: 1}, profile_slot=1, confirm=False)
+    machine.tlv[2] = bytes.fromhex("0100961b04")
+    assert dev.confirm_profile_recipe(2, {1: 150, 27: 1}, profile_slot=1) is True
+
+
 def test_cold_drink_is_saved_without_amounts_and_still_confirmed():
     dev, machine = _device()
     assert dev.save_profile_recipe(50, {1: 120, 27: 3}, profile_slot=1) is True
