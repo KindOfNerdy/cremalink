@@ -101,7 +101,9 @@ class _Machine(CloudLikeTransport):
     def send_command(self, command, alternative_property=None):
         frame = base64.b64decode(command)
         result = super().send_command(command, alternative_property)
-        if len(frame) < 5 or frame[0] != 0x0D:  # app id registration, not a machine frame
+        if (
+            len(frame) < 5 or frame[0] != 0x0D
+        ):  # app id registration, not a machine frame
             return result
         frame = frame[: frame[1] + 1]
         if frame[2] == 0x83 and self.applies and frame[-3] & 3 == 1:
@@ -168,5 +170,8 @@ def test_save_without_confirm_returns_at_once_and_confirms_later():
     assert machine.sent
     assert dev.confirm_profile_recipe(2, {1: 150}, profile_slot=1) is False
     dev, machine = _device()
-    assert dev.save_profile_recipe(2, {1: 150, 2: 4}, profile_slot=1, confirm=False) is True
+    assert (
+        dev.save_profile_recipe(2, {1: 150, 2: 4}, profile_slot=1, confirm=False)
+        is True
+    )
     assert dev.confirm_profile_recipe(2, {1: 150, 2: 4}, profile_slot=1) is True

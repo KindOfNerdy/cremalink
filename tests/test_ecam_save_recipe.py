@@ -3,9 +3,7 @@
 import pytest
 from cremalink.core.binary import crc16_ccitt
 from cremalink.ecam.builder import (
-    OPERATION_DELETE,
-    OPERATION_PREPARE,
-    OPERATION_SAVE,
+    BrewCommand,
     build_brew_params,
     build_delete_recipe,
     build_recipe_name_write,
@@ -23,7 +21,7 @@ def test_save_recipe_frame():
     assert verify_frame(frame)
     # 0D len 83 F0 <bev> <action 0> <TLVs> <(profile<<2)|SAVE>
     assert frame[:6] == bytes([0x0D, frame[1], 0x83, 0xF0, 235, 0])
-    assert frame[-3] == (1 << 2) | OPERATION_SAVE == 0x05
+    assert frame[-3] == (1 << 2) | BrewCommand.SAVE_BEVERAGE == 0x05
     # E0 drops tag 25, wide tags (1, 9, 15) have two bytes
     tlv = frame[6:-3]
     assert tlv == bytes.fromhex("01000002ff0f00320900000c001c010bff")
@@ -31,7 +29,12 @@ def test_save_recipe_frame():
 
 def test_a_normal_brew_uses_the_prepare_operation():
     frame = build_brew_params(
-        1, 1, {15: 100}, STRIKER, profile_slot=1, operation=OPERATION_PREPARE
+        1,
+        1,
+        {15: 100},
+        STRIKER,
+        profile_slot=1,
+        brew_command=BrewCommand.PREPARE_BEVERAGE,
     )
     assert frame[-3] == 0x06
 
@@ -39,7 +42,7 @@ def test_a_normal_brew_uses_the_prepare_operation():
 def test_delete_recipe_frame():
     frame = build_delete_recipe(235, STRIKER, profile_slot=1)
     assert verify_frame(frame)
-    assert frame[-3] == (1 << 2) | OPERATION_DELETE == 0x04
+    assert frame[-3] == (1 << 2) | BrewCommand.DELETE_BEVERAGE == 0x04
     assert frame[2:5] == bytes([0x83, 0xF0, 235])
 
 

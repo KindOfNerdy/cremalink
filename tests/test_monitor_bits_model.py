@@ -43,5 +43,10 @@ def test_view_decodes_with_the_model_table():
 def test_eletta_map_names_the_carafes():
     device = Device.from_map(None, device_map_path=str(DEVICES / "ECAM452.json"))
     keys = {bit.key for bit in device.switch_bits.values()}
-    assert {"milk_carafe_hot", "milk_carafe_hot_clean", "milk_carafe_cold", "milk_carafe_cold_clean"} <= keys
+    assert {
+        "milk_carafe_hot",
+        "milk_carafe_hot_clean",
+        "milk_carafe_cold",
+        "milk_carafe_cold_clean",
+    } <= keys
     assert "choco_tank_present" not in keys

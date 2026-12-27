@@ -64,7 +64,9 @@ class _Eletta(CloudLikeTransport):
     def send_command(self, command, alternative_property=None):
         frame = base64.b64decode(command)
         result = super().send_command(command, alternative_property)
-        if len(frame) < 5 or frame[0] != 0x0D:  # app id registration, not a machine frame
+        if (
+            len(frame) < 5 or frame[0] != 0x0D
+        ):  # app id registration, not a machine frame
             return result
         frame = frame[: frame[1] + 1]  # the transport appends a counter and the app id
         op = frame[2]

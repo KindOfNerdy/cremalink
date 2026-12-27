@@ -147,7 +147,9 @@ class TestSessionGate:
 class TestBrewAndPower:
     def test_brew_explicit_recipe(self):
         device = _device()
-        device.brew(0x07, b"\x01\x00\x28\x1b\x01\x02\x04", profile_slot=1, operation=2)
+        device.brew(
+            0x07, b"\x01\x00\x28\x1b\x01\x02\x04", profile_slot=1, brew_command=2
+        )
         frame = _sent_frame(device)[:-4]  # strip 4B timestamp
         assert frame[:4] == b"\x0d\x0f\x83\xf0"
         assert frame[4] == 0x07

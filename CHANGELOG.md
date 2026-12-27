@@ -1,9 +1,45 @@
 # Changelog
 
-## Unreleased
+## 2.0.0.dev18
 
-Changes since 2.0.0.dev10:
+- **Cloud catalogue seed no longer crashes on bundled recipe blobs:**
+  `_index_recipe_datapoints` looked each iterated blob name up in the
+  snapshot, but blobs inside a JSON bundle datapoint iterate under the
+  composite name `<datapoint>/<key>`, which is not a snapshot key — the
+  `KeyError` killed the whole seed: no factory descriptors, no menu
+  orders, no recipe datapoint index, and striker machines have no lazy
+  fallback (cremalink-ha#19). The blob value is now re-encoded from its
+  own decoded frame instead. No known machine bundles its recipes today;
+  the fix is defensive.
 
+## 2.0.0.dev17
+
+Changes since 2.0.0.dev16 (and earlier entries not yet listed under a version):
+
+- **Profile recipe saving and resetting (LAN-only):**
+  `Device.save_recipe()` persists effective recipe values with the app's
+  `0x83` `SAVE_BEVERAGE` mode (action `DONTCARE`, tail command 1), and
+  `Device.reset_recipe()` uses the app's `DELETE_BEVERAGE` mode to reset a
+  modified standard recipe. Both operations are confirmed from a fresh
+  backing-recipe republish rather than the optional ack; machine-
+  normalized tags 27/28 are tolerated, while BeanAdapt, inversion,
+  default-source and cloud-path writes fail closed because their write
+  semantics are unresolved. `RecipeParams.index_length` exposes the
+  machine's `INDEX_LENGTH` classification (`4` is the app's modified
+  standard/"My Recipe" marker on WiFi/LAN models). The reset restores the
+  factory defaults (live-verified on the PrimaDonna Soul, hot coffee).
+  Both are refused on striker machines (Eletta Explore), where they are
+  unverified; `Device.savable_recipe_params()` tells callers what a machine
+  can store.
+- **Maintenance levels:** an awake machine that answers 0 for the whole
+  datapoint family no longer reports "0 % full / freshly descaled"; the
+  grounds count is read along and exposes such template zeros.
+- **`Device.has_recipe(beverage_id)`:** whether the machine publishes a
+  profile recipe for a drink, from the latest properties snapshot with
+  profile recipes (`seed_catalog_from_properties`): `True` for any profile,
+  `False` when that snapshot has none for it, `None` before such a
+  snapshot. The beverage id comes from the decoded recipe, not from the
+  datapoint name.
 - **`CLOUD_COUNTER_USED_UP`:** names the maintenance percentages that
   count used upward (`descale_percentage`, `filter_percentage`: 0 after
   the maintenance, 100 when due), so integrations don't have to know
@@ -92,7 +128,7 @@ Changes since 2.0.0.dev9:
   `build_delete_recipe` and `build_recipe_name_write` build the app's frames: the `0x83` brew
   frame with the operation SAVE (1) or DELETE (0) in the low bits of its last byte, and the
   `0xAB` frame for the name and picture of a custom recipe. `build_brew`'s `accessory`
-  argument is that operation (a normal brew is 2, `OPERATION_PREPARE`).
+  argument is that operation (a normal brew is 2, `BrewCommand.PREPARE_BEVERAGE`).
 
 Changes since 2.0.0.dev8:
 
