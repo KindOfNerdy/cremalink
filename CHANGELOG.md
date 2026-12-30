@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased
+## 2.0.0
+
+First stable release of the 2.0 series. It includes all changes from the
+2.0.0 development pre-releases, plus these final changes:
+
+- **Modified standard recipe means exactly `INDEX_LENGTH == 4`:** values
+  above 4, including `255` as the to-go recipes' "no size" value, no
+  longer qualify for `Device.reset_recipe()`. This matches Coffee Link's
+  equality predicate and avoids arming the guarded `DELETE_BEVERAGE` path
+  for recipes the app does not classify as modified standard recipes
+  (cremalink-ha#21).
 
 - **More patient app-id registration over the cloud:** when nobody is
   registered (`app_id` is `0`), a registration has 25 s instead of 10 s to
