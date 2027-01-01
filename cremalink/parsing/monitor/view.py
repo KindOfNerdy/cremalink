@@ -105,8 +105,14 @@ class MonitorView:
 
     @property
     def drink_phase(self) -> str | None:
-        """What the machine does while a drink is made (grinding, dispensing ...), else None."""
-        return drink_phase(self.status_code, self.action_code)
+        """What the machine does while a drink is made (grinding, dispensing ...).
+
+        ``None`` when no drink is made, and always for a model whose device map
+        has no ``drink_phases``.
+        """
+        return drink_phase(
+            self.profile.drink_phases, self.status_code, self.action_code
+        )
 
     # --- documented switch / alarm bits ---
     def switch_states(self) -> dict[str, bool | None]:

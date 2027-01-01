@@ -82,12 +82,32 @@ def switch_bits(names: Mapping[str | int, str] | None = None) -> dict[int, BitDe
     Some bits mean something else on some models: on the Eletta Explore
     (ECAM452) bit 9 is the hot milk carafe turned to clean, not a chocolate
     tank, and bits 11 and 15 are the cold milk carafe. ``names`` maps such
-    bits to their key (``{"9": "milk_carafe_hot_clean"}``); the label is
-    made from the key.
+    bits to their key (``{"9": "milk_carafe_hot_clean"}``, a device map's
+    ``monitor_bits.switch_names``); the label is made from the key.
+
+    Seen on an ECAM452: each carafe position sets one of these bits, together
+    with its accessory code. Hot carafe: bit 8 (accessory 2), turned to clean:
+    bit 9 (accessory 4), also while the milk cleaning runs (status 12). Cold
+    carafe: bit 11 (accessory 6), turned to clean: bit 15 (accessory 7). In
+    standby the accessory code and these bits are not reliable.
+
+    Raises ``ValueError`` for a bit outside the 16-bit word, an empty key or
+    a key another bit already has.
     """
     table = dict(SWITCH_BITS)
-    for bit, key in (names or {}).items():
-        table[int(bit)] = BitDef(key, key.replace("_", " ").capitalize())
+    for raw_bit, key in (names or {}).items():
+        try:
+            bit = int(raw_bit)
+        except (TypeError, ValueError):
+            bit = -1
+        if not 0 <= bit <= 15:
+            raise ValueError(f"switch_names: {raw_bit!r} is not a switch bit (0-15)")
+        if not isinstance(key, str) or not key:
+            raise ValueError(f"switch_names: bit {bit} needs a key")
+        table[bit] = BitDef(key, key.replace("_", " ").title())
+    keys = [definition.key for definition in table.values()]
+    if len(keys) != len(set(keys)):
+        raise ValueError("switch_names: a key is used for more than one bit")
     return dict(sorted(table.items()))
 
 

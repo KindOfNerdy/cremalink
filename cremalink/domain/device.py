@@ -69,6 +69,13 @@ class MachineStandbyError(RuntimeError):
 APP_ID_HEX = "C0FFEEEE"
 
 
+def _checked_monitor_bits(policy: Any) -> dict[str, Any]:
+    """A device map's ``monitor_bits``; a bad ``switch_names`` fails here, at load."""
+    policy = dict(policy or {})
+    switch_bits(policy.get("switch_names"))
+    return policy
+
+
 @dataclass(frozen=True)
 class RecipeParams:
     """Effective brew parameters for one ``(profile_slot, beverage_id)``.
@@ -196,8 +203,9 @@ class Device:
     #: Per-model monitor-bit policy from the device map: ``exclude`` (bits the
     #: model does not have), ``disabled_by_default`` (bits that may exist
     #: but are unverified) and ``switch_names`` (switch bits that mean
-    #: something else on this model, ``{bit: key}``). Empty = every
-    #: documented bit applies as documented.
+    #: something else on this model, ``{bit: key}``; ``exclude`` and
+    #: ``disabled_by_default`` may still list the documented key of such a
+    #: bit). Empty = every documented bit applies as documented.
     monitor_bits: dict[str, Any] = field(default_factory=dict)
     model_ref: dict[str, Any] = field(default_factory=dict)
     #: Display name from the device map (``model_name`` key) — e.g.
@@ -422,7 +430,7 @@ class Device:
             statistics_datapoints=list(map_data.get("statistics_datapoints") or []),
             settings_datapoints=list(map_data.get("settings_datapoints") or []),
             catalog_datapoints=list(map_data.get("catalog_datapoints") or []),
-            monitor_bits=dict(map_data.get("monitor_bits") or {}),
+            monitor_bits=_checked_monitor_bits(map_data.get("monitor_bits")),
             model_ref=map_data.get("model_ref") or {},
             model_name=map_data.get("model_name"),
             recipe_beverage_order=list(map_data.get("recipe_beverage_order") or []),
@@ -2223,10 +2231,9 @@ class Device:
     def select_bean_system(self, slot: int) -> bool:
         """Switch the BeanAdapt bean system (session-gated ``0xB9``).
 
-        ``0xB9`` is on protocol.md §13's *untested* write list — it goes
-        through the same gated path as the verified ``0xA9`` profile
-        select: ``device_connected`` announce (``_send_gated``) →
-        ``0D 06 B9 F0 <slot>`` → optional ``<ok>`` ack
+        Live-verified on a PrimaDonna Soul ECAM610 (protocol.md §11,
+        2027-01-01): ``device_connected`` announce (``_send_gated``) →
+        ``0D 06 B9 F0 <slot>`` → optional ``<slot> <ok>`` ack
         (``h.m(ok=(b5==0))``, DECODED dispatcher). Like ``0xA9`` on
         non-striker the app has no read-back for the select — a
         nack-free send counts as applied; an explicit nack returns
@@ -2245,7 +2252,7 @@ class Device:
         if frame is None:
             return True  # no ack — fire-and-forget, same as 0xA9
         try:
-            _, ok = ecam_answers.parse_simple_ack(frame)
+            _acked_slot, ok = ecam_answers.parse_b9_ack(frame)
         except ValueError:
             return True
         return ok
